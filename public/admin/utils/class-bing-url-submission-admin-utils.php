@@ -66,9 +66,21 @@ class Bing_Webmaster_Admin_Utils {
 			$ids = array();
 			$results = array_slice( $results, 0, 20 );
 			foreach ( $results as $result ) {
-				array_push( $ids, $result->id );
+				$ids[] = (int) $result->id;
 			}
-			$res = $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . $table_name . ' WHERE id not in ( %s )', implode( ',', $ids ) ) );
+
+			if ( ! empty( $ids ) ) {
+				// Build a placeholder list (%d, %d, %d, ...) matching the IDs count.
+				// This prevents the previous pattern `WHERE id NOT IN ( %s )` which,
+				// when combined with `implode( ',', $ids )`, caused $wpdb->prepare()
+				// to wrap the whole comma-separated string in quotes and collapse
+				// it to a single numeric 1 in MySQL — breaking the DELETE condition
+				// and either removing nothing or removing almost every row.
+				$placeholders = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+				$sql          = 'DELETE FROM ' . $table_name . ' WHERE id NOT IN ( ' . $placeholders . ' )';
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders built from trusted count.
+				$res = $wpdb->query( $wpdb->prepare( $sql, $ids ) );
+			}
 		}
 		return $results;
 	}
